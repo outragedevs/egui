@@ -270,7 +270,14 @@ impl RenderState {
             }) => (instance, adapter, device, queue),
         };
 
-        log_adapter_info(&adapter.get_info());
+        let adapter_info = adapter.get_info();
+        log_adapter_info(&adapter_info);
+
+        let mut options = options;
+        if filters_textures_by_hand(adapter_info.device_type) {
+            options.predictable_texture_filtering = true;
+            log::info!("texture filtering: manual (CPU adapter)");
+        }
 
         let surface_formats = {
             profiling::scope!("get_capabilities");
@@ -510,6 +517,15 @@ pub fn depth_format_from_bits(depth_buffer: u8, stencil_buffer: u8) -> Option<wg
         (32, 8) => Some(wgpu::TextureFormat::Depth32FloatStencil8),
         _ => None,
     }
+}
+
+/// Whether [`RenderState::create`] filters textures by hand on an adapter of this type,
+/// turning on [`RendererOptions::predictable_texture_filtering`].
+///
+/// True only for [`wgpu::DeviceType::Cpu`] (WARP, llvmpipe, lavapipe, SwiftShader): there the
+/// sampler is emulated in software, and a few `textureLoad`s are cheaper than a sampled read.
+pub fn filters_textures_by_hand(device_type: wgpu::DeviceType) -> bool {
+    device_type == wgpu::DeviceType::Cpu
 }
 
 // ---------------------------------------------------------------------------

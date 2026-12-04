@@ -12,9 +12,8 @@ struct Locals {
     /// 1 if dithering is enabled, 0 otherwise
     dithering: u32,
 
-    /// 1 to do manual filtering for more predictable kittest snapshot images.
-    /// See also https://github.com/emilk/egui/issues/5295
-    predictable_texture_filtering: u32,
+    /// Unused; keeps the uniform layout. Manual filtering is `MANUAL_FILTERING` below.
+    _padding: u32,
 };
 @group(0) @binding(0) var<uniform> r_locals: Locals;
 
@@ -111,7 +110,15 @@ const WRAP_MODE_CLAMP_TO_EDGE: u32 = 0u;
 const WRAP_MODE_REPEAT: u32 = 1u;
 const WRAP_MODE_MIRRORED_REPEAT: u32 = 2u;
 
-/// Texture flags, only read when `predictable_texture_filtering` is on.
+/// True to filter textures by hand with `textureLoad` instead of the sampler: more predictable
+/// kittest snapshot images (https://github.com/emilk/egui/issues/5295), and cheaper on CPU
+/// adapters (WARP, llvmpipe). A pipeline-overridable constant rather than a uniform, so the
+/// pipeline compiled with it on has no sampler access at all.
+///
+/// Set from `RendererOptions::predictable_texture_filtering` in `renderer.rs`.
+override MANUAL_FILTERING: bool = false;
+
+/// Texture flags, only read when `MANUAL_FILTERING` is on.
 ///
 /// Bit 0: `TEX_FLAG_NEAREST`.
 /// Bits 1+: one of the `WRAP_MODE_*` constants.
@@ -134,7 +141,7 @@ fn wrap_texel_coord(coord: vec2<i32>, texture_size: vec2<i32>) -> vec2<i32> {
 
 
 fn sample_texture(in: VertexOutput) -> vec4<f32> {
-    if r_locals.predictable_texture_filtering == 0 {
+    if !MANUAL_FILTERING {
         // Hardware filtering: fast, but varies across GPUs and drivers.
         return textureSample(r_tex_color, r_tex_sampler, in.tex_coord);
     } else {

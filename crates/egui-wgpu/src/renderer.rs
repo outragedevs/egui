@@ -146,10 +146,9 @@ struct UniformBuffer {
     screen_size_in_points: [f32; 2],
     dithering: u32,
 
-    /// 1 to do manual filtering for more predictable kittest snapshot images.
-    ///
-    /// See also <https://github.com/emilk/egui/issues/5295>.
-    predictable_texture_filtering: u32,
+    /// Unused; keeps the uniform layout. Manual filtering is the shader's `MANUAL_FILTERING`
+    /// pipeline constant, set from [`RendererOptions::predictable_texture_filtering`].
+    _padding: u32,
 }
 
 struct SlicedBuffer {
@@ -291,7 +290,7 @@ impl Renderer {
             contents: bytemuck::cast_slice(&[UniformBuffer {
                 screen_size_in_points: [0.0, 0.0],
                 dithering: u32::from(options.dithering),
-                predictable_texture_filtering: u32::from(options.predictable_texture_filtering),
+                _padding: 0,
             }]),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
@@ -396,6 +395,12 @@ impl Renderer {
                 bias: wgpu::DepthBiasState::default(),
             });
 
+        // A pipeline-overridable constant, not a uniform: with it on, the compiled pipeline
+        // never touches the sampler, which is what makes it cheaper on CPU adapters.
+        let manual_filtering = [(
+            "MANUAL_FILTERING",
+            f64::from(u8::from(options.predictable_texture_filtering)),
+        )];
         let pipeline = {
             profiling::scope!("create_render_pipeline");
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -412,7 +417,10 @@ impl Renderer {
                         // 2: uint color
                         attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Uint32],
                     })],
-                    compilation_options: wgpu::PipelineCompilationOptions::default()
+                    compilation_options: wgpu::PipelineCompilationOptions {
+                        constants: &manual_filtering,
+                        ..Default::default()
+                    }
                 },
                 primitive: wgpu::PrimitiveState {
                     topology: wgpu::PrimitiveTopology::TriangleList,
@@ -454,7 +462,10 @@ impl Renderer {
                         }),
                         write_mask: wgpu::ColorWrites::ALL,
                     })],
-                    compilation_options: wgpu::PipelineCompilationOptions::default()
+                    compilation_options: wgpu::PipelineCompilationOptions {
+                        constants: &manual_filtering,
+                        ..Default::default()
+                    }
                 }),
                 multiview_mask: None,
                 cache: None,
@@ -491,6 +502,13 @@ impl Renderer {
             options,
             callback_resources: CallbackResources::default(),
         }
+    }
+
+    /// The options this renderer was created with, after
+    /// [`crate::RenderState::create`] applied its adapter policy
+    /// (see [`crate::filters_textures_by_hand`]).
+    pub fn options(&self) -> RendererOptions {
+        self.options
     }
 
     /// Executes the egui renderer onto an existing wgpu renderpass.
@@ -1004,7 +1022,7 @@ impl Renderer {
         let uniform_buffer_content = UniformBuffer {
             screen_size_in_points,
             dithering: u32::from(self.options.dithering),
-            predictable_texture_filtering: u32::from(self.options.predictable_texture_filtering),
+            _padding: 0,
         };
         if uniform_buffer_content != self.previous_uniform_buffer_content {
             profiling::scope!("update uniforms");
