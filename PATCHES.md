@@ -29,7 +29,7 @@ Drop a patch when an egui release in use contains it.
 | E21 | `a70470b0` | egui-winit, egui | `ImeEvent::DeleteSurroundingBytes`: `TextEdit` deletes the exact bytes an input method replaces, in the commit's undo step | not proposed | macOS press-and-hold and dictation, Wayland input methods; needs winit `craft/0.30.13-lang` |
 | E22 | `0afe145e` | egui_extras | fallback highlighter: JavaScript without TypeScript's keywords (`type`, `readonly`, `namespace`, `keyof`, `declare`, `abstract`); TypeScript unchanged | emilk/egui#8851 (draft) | PdfCraft's JavaScript editors |
 | E23 | `7f849e50` | egui | dragging a `Resize` corner keeps a direction that isn't resizable, with the corner on either side (on E9) | emilk/egui#8852 (draft); same bug as emilk/egui#7047 | PdfCraft's script box |
-| E24 | branch `mpdf/warp-texture-filtering` | egui-wgpu | manual texture filtering on CPU adapters (WARP, llvmpipe) through a pipeline-overridable constant, so the pipeline has no sampler access; measured cost on WARP: storytold/craft-anything#1926 | not proposed | mPDF |
+| E24 | `a3b4ffea` | egui-wgpu | manual texture filtering on CPU adapters (WARP, llvmpipe) through a pipeline-overridable constant, so the pipeline has no sampler access; measured cost on WARP: storytold/craft-anything#1926 | not proposed | mPDF |
 
 E1 changes from `e7e37ad`: the hooks are installed in `init_native`, so `create_native` uses them too, and a
 unit test covers installing and replacing them. E2+E3 is the same change as `b02321d` with a `surface_fit`

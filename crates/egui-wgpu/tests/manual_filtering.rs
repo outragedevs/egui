@@ -27,13 +27,13 @@ fn cpu_adapters_filter_textures_by_hand() {
 
 #[test]
 fn manual_filtering_matches_hardware_within_one_level() {
-    let Some((_, device, queue)) = gpu() else {
+    let Some((_, _, device, queue)) = gpu() else {
         return;
     };
     let hardware = render(&device, &queue, false);
     let manual = render(&device, &queue, true);
     assert_eq!(hardware.len(), manual.len(), "image sizes");
-    // The gradient really is filtered: neighbouring pixels differ, and not by whole texels.
+    // Something was drawn: the same channel differs between some pixel and the next one.
     assert!(hardware.windows(8).any(|w| w[0] != w[4]), "nothing drawn");
     let max = iter::zip(&hardware, &manual)
         .map(|(a, b)| a.abs_diff(*b))
@@ -43,12 +43,11 @@ fn manual_filtering_matches_hardware_within_one_level() {
 }
 
 #[test]
-fn render_state_on_a_cpu_adapter_filters_by_hand() {
-    let Some((adapter, device, queue)) = gpu() else {
+fn render_state_filters_by_hand_exactly_on_cpu_adapters() {
+    let Some((instance, adapter, device, queue)) = gpu() else {
         return;
     };
     let device_type = adapter.get_info().device_type;
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let config = egui_wgpu::WgpuConfiguration {
         wgpu_setup: egui_wgpu::WgpuSetup::Existing(egui_wgpu::WgpuSetupExisting {
             instance: instance.clone(),
@@ -83,7 +82,7 @@ fn render_state_on_a_cpu_adapter_filters_by_hand() {
     clippy::unwrap_used,
     reason = "test helper: a failure is the test failing"
 )]
-fn gpu() -> Option<(wgpu::Adapter, wgpu::Device, wgpu::Queue)> {
+fn gpu() -> Option<(wgpu::Instance, wgpu::Adapter, wgpu::Device, wgpu::Queue)> {
     let instance =
         wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
     let adapter = match pollster::block_on(wgpu::util::initialize_adapter_from_env_or_default(
@@ -97,7 +96,7 @@ fn gpu() -> Option<(wgpu::Adapter, wgpu::Device, wgpu::Queue)> {
     };
     let (device, queue) =
         pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
-    Some((adapter, device, queue))
+    Some((instance, adapter, device, queue))
 }
 
 /// A 64x64 gradient with linear filtering, drawn at 1.5x over a 96x96 target; returns its

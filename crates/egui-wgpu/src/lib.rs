@@ -523,7 +523,8 @@ pub fn depth_format_from_bits(depth_buffer: u8, stencil_buffer: u8) -> Option<wg
 /// turning on [`RendererOptions::predictable_texture_filtering`].
 ///
 /// True only for [`wgpu::DeviceType::Cpu`] (WARP, llvmpipe, lavapipe, SwiftShader): there the
-/// sampler is emulated in software, and a few `textureLoad`s are cheaper than a sampled read.
+/// sampler is emulated in software, and with manual filtering the pipeline has no sampler
+/// access at all, only `textureLoad`s.
 pub fn filters_textures_by_hand(device_type: wgpu::DeviceType) -> bool {
     device_type == wgpu::DeviceType::Cpu
 }
