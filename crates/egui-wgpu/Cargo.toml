@@ -75,4 +75,5 @@ egui = { workspace = true, optional = true, default-features = false }
 winit = { workspace = true, optional = true, default-features = false }
 
 [dev-dependencies]
+naga = { workspace = true, features = ["wgsl-in"] }
 pollster.workspace = true

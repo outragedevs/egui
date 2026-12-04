@@ -25,6 +25,107 @@ fn cpu_adapters_filter_textures_by_hand() {
     }
 }
 
+/// The pipeline compiled with `MANUAL_FILTERING` on has no sampler access at all, which is what
+/// spares a CPU adapter the sampler's emulation: the switch is a pipeline-overridable constant,
+/// and every `textureSample` sits in the branch taken only while that constant is off. With a
+/// uniform switch instead, the pixels would be the same, but the sample instruction would stay
+/// in the pipeline WARP compiles.
+#[test]
+fn only_a_pipeline_constant_lets_the_shader_sample() {
+    use naga::{Block, Expression, Handle, Statement, UnaryOperator};
+
+    /// Counts the `textureSample`s in `block`: those in a branch the switch turns off, and the
+    /// others.
+    fn count(
+        block: &Block,
+        expressions: &naga::Arena<Expression>,
+        switch: Handle<naga::Override>,
+        off: bool,
+        counts: &mut (usize, usize),
+    ) {
+        for statement in block {
+            match statement {
+                Statement::Emit(range) => {
+                    for handle in range.clone() {
+                        if matches!(expressions[handle], Expression::ImageSample { .. }) {
+                            if off {
+                                counts.0 += 1;
+                            } else {
+                                counts.1 += 1;
+                            }
+                        }
+                    }
+                }
+                Statement::Block(inner) => count(inner, expressions, switch, off, counts),
+                Statement::If {
+                    condition,
+                    accept,
+                    reject,
+                } => {
+                    let is_switch = |e: Handle<Expression>| matches!(expressions[e], Expression::Override(o) if o == switch);
+                    let (accept_off, reject_off) = match expressions[*condition] {
+                        Expression::Unary {
+                            op: UnaryOperator::LogicalNot,
+                            expr,
+                        } if is_switch(expr) => (true, false),
+                        _ if is_switch(*condition) => (false, true),
+                        _ => (false, false),
+                    };
+                    count(accept, expressions, switch, off || accept_off, counts);
+                    count(reject, expressions, switch, off || reject_off, counts);
+                }
+                Statement::Switch { cases, .. } => {
+                    for case in cases {
+                        count(&case.body, expressions, switch, off, counts);
+                    }
+                }
+                Statement::Loop {
+                    body, continuing, ..
+                } => {
+                    count(body, expressions, switch, off, counts);
+                    count(continuing, expressions, switch, off, counts);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    let module = naga::front::wgsl::parse_str(include_str!("../src/egui.wgsl")).unwrap();
+    let (switch, constant) = module
+        .overrides
+        .iter()
+        .find(|(_, o)| o.name.as_deref() == Some("MANUAL_FILTERING"))
+        .expect("MANUAL_FILTERING is a pipeline-overridable constant");
+    assert_eq!(
+        module.types[constant.ty].inner,
+        naga::TypeInner::Scalar(naga::Scalar::BOOL),
+        "MANUAL_FILTERING is a bool"
+    );
+    let functions = module
+        .functions
+        .iter()
+        .map(|(_, f)| f)
+        .chain(module.entry_points.iter().map(|e| &e.function));
+    let mut counts = (0, 0);
+    for function in functions {
+        count(
+            &function.body,
+            &function.expressions,
+            switch,
+            false,
+            &mut counts,
+        );
+    }
+    assert!(
+        counts.0 > 0,
+        "the shader samples while MANUAL_FILTERING is off"
+    );
+    assert_eq!(
+        counts.1, 0,
+        "textureSample outside the branch MANUAL_FILTERING turns off"
+    );
+}
+
 #[test]
 fn manual_filtering_matches_hardware_within_one_level() {
     let Some((_, _, device, queue)) = gpu() else {
